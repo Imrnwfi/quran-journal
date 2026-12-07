@@ -685,6 +685,44 @@ export async function handleFeedback(req, store, now = Date.now()) {
   return json({ error: "method" }, 405);
 }
 
+/* ---------------- anonymous usage counts (opt-in) ----------------
+   usage/w/<monday> = { w, n, nw, inst, f: { feature: devices }, t: { feature: opens }, v: { build: devices }, l: { ms, en } }
+   No IDs: each opted-in device sends one tally a week; the server only keeps the weekly totals. */
+const usageWeek = (now) => { const d = new Date(now); const wd = (d.getUTCDay() + 6) % 7; d.setUTCDate(d.getUTCDate() - wd); return d.toISOString().slice(0, 10); };
+export async function handleUsage(req, store, now = Date.now()) {
+  if (req.method === "POST") {
+    const limited = await rateLimit(req, store, "usage", 6, 86400e3, now);
+    if (limited) return limited;
+    let b; try { b = await req.json(); } catch (e) { return json({ error: "bad_json" }, 400); }
+    const c = b && b.c && typeof b.c === "object" && !Array.isArray(b.c) ? b.c : null;
+    if (!c) return json({ error: "invalid" }, 400);
+    const ent = Object.entries(c).filter(([k, v]) => /^[a-z0-9_-]{1,24}$/.test(k) && Number.isInteger(v) && v >= 1).slice(0, 60);
+    const w = usageWeek(now), key = `usage/w/${w}`;
+    const agg = (await store.get(key, { type: "json" })) || { w, n: 0, nw: 0, inst: 0, f: {}, t: {}, v: {}, l: {} };
+    agg.n += 1;
+    if (b.nw === 1) agg.nw += 1;
+    if (b.inst === 1) agg.inst += 1;
+    for (const [k, v] of ent) {
+      if (!(k in agg.f) && Object.keys(agg.f).length >= 200) continue;
+      agg.f[k] = (agg.f[k] || 0) + 1; agg.t[k] = (agg.t[k] || 0) + Math.min(9999, v);
+    }
+    const ver = /^[a-f0-9]{1,12}$/.test(String(b.v || "")) ? String(b.v) : "?";
+    if (ver in agg.v || Object.keys(agg.v).length < 40) agg.v[ver] = (agg.v[ver] || 0) + 1;
+    const lang = b.l === "en" ? "en" : "ms"; agg.l[lang] = (agg.l[lang] || 0) + 1;
+    await store.setJSON(key, agg);
+    return json({ ok: true });
+  }
+  if (req.method !== "GET") return json({ error: "method" }, 405);
+  if (!(await isOwner(req, store))) return json({ error: "forbidden" }, 403);
+  const weeks = [];
+  for (let i = 0; i < 12; i++) {
+    const w = usageWeek(now - i * 7 * 86400e3);
+    const g = await store.get(`usage/w/${w}`, { type: "json" });
+    if (g) weeks.push(g);
+  }
+  return json({ weeks });
+}
+
 /* ---------------- personal accounts (passkey) ----------------
    Anyone can keep their own journal in the cloud, signed in with a passkey (fingerprint / Face ID).
    acct/u/<uid> user · acct/c/<credId> → uid · acct/r/<hash(recovery)> → uid · acct/s/<hash(token)> session · acct/d/<uid> journal */
