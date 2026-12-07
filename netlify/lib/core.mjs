@@ -344,8 +344,13 @@ const RS_TEXT = {
     test: { title: "Quran Note", body: "Notifikasi berfungsi ✓", url: "/" },
     fast: { title: "Puasa sunat esok 🌙", body: (l) => `Esok: ${l}. Jangan lupa niat dan bersahur.`, url: "/" },
     yasin: { title: "Malam Jumaat 🌙", body: "Malam ini malam Jumaat. Jom baca Surah Yasin.", url: "/?surah=36" },
-    jumaat: { title: "Petang Jumaat ✨", body: "Sejam sebelum Maghrib: antara waktu yang diharapkan doa dimakbulkan.", url: "/" },
-    night: { title: "Sepertiga malam terakhir ✨", body: "Waktu yang baik untuk tahajjud, istighfar dan berdoa.", url: "/" },
+    jumaat: { title: "Petang Jumaat ✨", body: "Sejam sebelum Maghrib: antara waktu yang diharapkan doa dimakbulkan.", url: "/?action=doa-jumaat" },
+    night: { title: "Sepertiga malam terakhir ✨", body: "Waktu yang baik untuk tahajjud, istighfar dan berdoa.", url: "/?action=doa-night" },
+    dazan: { title: (p) => `Waktu doa mustajab · ${p} 🤲`, body: "Antara azan dan iqamah: doa pada waktu ini tidak ditolak. Tekan untuk doa cadangan.", url: "/?action=doa-azan" },
+    dbuka: { title: "Hampir berbuka 🌙", body: "10 minit lagi Maghrib. Doa orang berpuasa hingga dia berbuka tidak ditolak.", url: "/?action=doa-buka" },
+    darafah: { title: "Hari Arafah ✨", body: "Sebaik-baik doa ialah doa hari Arafah. Luangkan masa untuk berdoa hari ini.", url: "/?action=doa-arafah" },
+    dqadr: { title: "Malam terakhir Ramadan 🌙", body: "Carilah Lailatul Qadar. Perbanyakkan doa: Allahumma innaka 'afuwwun tuhibbul 'afwa fa'fu 'anni.", url: "/?action=doa-qadr" },
+    zkprd: { title: "Zikir & doa selepas solat 🤲", body: (p) => `Selepas ${p}: zikir, kemudian berdoa. Doa selepas solat fardu antara yang paling didengar.`, url: "/?action=doa-fardu" },
     zkpr: { title: "Zikir selepas solat 📿", body: (p) => `Selepas ${p}: Tasbih 33, Tahmid 33, Takbir 33 dan tahlil.`, url: "/?action=zikir-solat" },
     zkev: { title: "Masa untuk berzikir 📿", body: "Sasaran zikir hari ini belum capai. Sambung sedikit?", url: "/?action=zikir" },
     zksl: { title: "Zikir sebelum tidur 🌙", body: "Ayat Kursi, 3 Qul, dan Tasbih 33 · Tahmid 33 · Takbir 34.", url: "/?action=zikir-tidur" },
@@ -364,8 +369,13 @@ const RS_TEXT = {
     test: { title: "Quran Note", body: "Notifications work ✓", url: "/" },
     fast: { title: "Sunnah fast tomorrow 🌙", body: (l) => `Tomorrow: ${l}. Remember your intention and suhoor.`, url: "/" },
     yasin: { title: "Friday night 🌙", body: "Tonight is the night before Friday. Let's read Surah Yasin.", url: "/?surah=36" },
-    jumaat: { title: "Friday afternoon ✨", body: "The hour before Maghrib: a time hoped for answered prayers.", url: "/" },
-    night: { title: "Last third of the night ✨", body: "A good time for tahajjud, seeking forgiveness and du'a.", url: "/" },
+    jumaat: { title: "Friday afternoon ✨", body: "The hour before Maghrib: a time hoped for answered prayers.", url: "/?action=doa-jumaat" },
+    night: { title: "Last third of the night ✨", body: "A good time for tahajjud, seeking forgiveness and du'a.", url: "/?action=doa-night" },
+    dazan: { title: (p) => `A time for answered du'a · ${p} 🤲`, body: "Between the adhan and the iqamah: du'a at this time is not rejected. Tap for a suggested du'a.", url: "/?action=doa-azan" },
+    dbuka: { title: "Almost time to break your fast 🌙", body: "Maghrib in 10 minutes. The du'a of a fasting person until they break their fast is not rejected.", url: "/?action=doa-buka" },
+    darafah: { title: "Day of Arafah ✨", body: "The best du'a is the du'a of the Day of Arafah. Make time for du'a today.", url: "/?action=doa-arafah" },
+    dqadr: { title: "Last nights of Ramadan 🌙", body: "Seek Laylat al-Qadr. Say often: Allahumma innaka 'afuwwun tuhibbul 'afwa fa'fu 'anni.", url: "/?action=doa-qadr" },
+    zkprd: { title: "Dhikr & du'a after prayer 🤲", body: (p) => `After ${p}: dhikr, then make du'a. Du'a after the obligatory prayers is among the most heard.`, url: "/?action=doa-fardu" },
     zkpr: { title: "After-prayer dhikr 📿", body: (p) => `After ${p}: Tasbih 33, Tahmid 33, Takbir 33 and the tahlil.`, url: "/?action=zikir-solat" },
     zkev: { title: "Time for dhikr 📿", body: "Today's dhikr targets aren't met yet. Carry on a little?", url: "/?action=zikir" },
     zksl: { title: "Dhikr before sleep 🌙", body: "Ayat al-Kursi, the 3 Quls, and Tasbih 33 · Tahmid 33 · Takbir 34.", url: "/?action=zikir-tidur" },
@@ -378,12 +388,15 @@ const RS_TEXT = {
     labels: { isnin: "Monday fast", khamis: "Thursday fast", bidh: "the White Days fast", arafah: "the Day of Arafah fast", tasua: "Tasu'a fast (9 Muharram)", asyura: "Ashura fast (10 Muharram)" },
   },
 };
-const EV_KINDS = ["fast", "yasin", "jumaat", "night"], EV_LABELS = ["isnin", "khamis", "bidh", "arafah", "tasua", "asyura"];
+// Du'a events (breaking the fast, Day of Arafah, last nights of Ramadan) go out from the 5-minute check, so they arrive on time.
+const DUA_EV = ["dbuka", "darafah", "dqadr"];
+const hasDuaEv = (rec) => Array.isArray(rec.ev) && rec.ev.some((e) => DUA_EV.includes(e.k));
+const EV_KINDS = ["fast", "yasin", "jumaat", "night", ...DUA_EV], EV_LABELS = ["isnin", "khamis", "bidh", "arafah", "tasua", "asyura"];
 // Timed events worked out on the device (sunnah fasts, Friday-night Yasin, Friday afternoon, last third of the night).
 function cleanEvents(list, now) {
   if (!Array.isArray(list)) return [];
   const out = [];
-  for (const e of list.slice(0, 120)) {
+  for (const e of list.slice(0, 200)) {
     const t = Math.floor(+(e && e.t));
     if (!(t > now - 86400000 && t < now + 50 * 86400000) || !EV_KINDS.includes(e.k)) continue;
     const it = { t, k: e.k };
@@ -400,7 +413,7 @@ export function cleanZk(z) {
   const ev = [2, 3, 4].includes(z.ev) ? z.ev : 0, sl = okHour(z.sl, 20, 23), jm = !!z.jm;
   const mg = Number.isInteger(z.mg) && z.mg >= 900 && z.mg <= 1300 ? z.mg : 1155;
   if (!pr.length && !ev && sl == null && !jm) return null;
-  return { pr, ev, sl, jm, mg, dd: okDate(z.dd) };
+  return { pr, ev, sl, jm, mg, dd: okDate(z.dd), du: !!z.du };
 }
 export async function handleRemind(req, store, webpush, now = Date.now()) {
   if (req.method === "GET") {
@@ -437,11 +450,12 @@ export async function handleRemind(req, store, webpush, now = Date.now()) {
     done: { ...cleanDone(old.done), ...cleanDone(body.done) },
     sent: old.sent && typeof old.sent === "object" ? old.sent : {},
     ev: cleanEvents(body.ev, now), sentEv: Array.isArray(old.sentEv) ? old.sentEv.slice(-60) : [],
-    zk: cleanZk(body.zk), zsent: old.zsent && typeof old.zsent === "object" ? old.zsent : {}, az: cleanAzan(body.az),
+    zk: cleanZk(body.zk), zsent: old.zsent && typeof old.zsent === "object" ? old.zsent : {}, az: cleanAzan(body.az), du: cleanDua(body.du),
     upd: now,
   };
-  await azIndex(store, rsKey(endpoint), !!rec.az);
-  if (rec.daily == null && rec.waqiah == null && rec.mulk == null && !rec.ev.length && !rec.zk && !rec.az) { await store.delete(rsKey(endpoint)); return json({ ok: true, off: true }); }
+  const off = rec.daily == null && rec.waqiah == null && rec.mulk == null && !rec.ev.length && !rec.zk && !rec.az && !rec.du;
+  await azIndex(store, rsKey(endpoint), !off && !!(rec.az || rec.du || hasDuaEv(rec)));
+  if (off) { await store.delete(rsKey(endpoint)); return json({ ok: true, off: true }); }
   await store.setJSON(rsKey(endpoint), rec);
   return json({ ok: true });
 }
@@ -453,11 +467,11 @@ export function dueReminders(rec, now = new Date()) {
   if (rec.waqiah != null && done["56"] !== today && sent.waqiah !== today && h >= rec.waqiah && h < 12) due.push("waqiah");
   if (rec.mulk != null && done["67"] !== today && sent.mulk !== today && h >= rec.mulk && h <= 23) due.push("mulk");
   const t = now.getTime(), sentEv = rec.sentEv || [];
-  const events = (rec.ev || []).filter((e) => e.t <= t && t - e.t <= 90 * 60000 && !sentEv.includes(e.t));
+  const events = (rec.ev || []).filter((e) => !DUA_EV.includes(e.k) && e.t <= t && t - e.t <= 90 * 60000 && !sentEv.includes(e.t));
   const zk = [], z = rec.zk, zs = rec.zsent || {};
   if (z) {
     const m = Math.round(localHour(now, tz) * 60), dow = new Date(today + "T00:00:00Z").getUTCDay();
-    for (const [p, at] of z.pr || []) if (m >= at && m - at <= 90 && zs["p_" + p] !== today) zk.push({ k: "zkpr", key: "p_" + p, v: today, x: p });
+    for (const [p, at] of z.pr || []) if (m >= at && m - at <= 90 && zs["p_" + p] !== today) zk.push({ k: z.du ? "zkprd" : "zkpr", key: "p_" + p, v: today, x: p });
     if (z.ev && z.dd !== today && h >= 8 && h <= 22 && (h - 8) % z.ev === 0 && zs.ev !== `${today}T${h}`) zk.push({ k: "zkev", key: "ev", v: `${today}T${h}` });
     if (z.sl != null && h >= z.sl && zs.sl !== today) zk.push({ k: "zksl", key: "sl", v: today });
     const jThu = dow === 4 && m >= z.mg + 30 && m - (z.mg + 30) <= 150, jFri = dow === 5 && h >= 8 && h < 12;
@@ -1103,7 +1117,14 @@ export function cleanAzan(a) {
   if (!zone || (!pr.length && !a.jm)) return null;
   return { pr, off: [5, 10, 15, 20].includes(a.off) ? a.off : 10, at: !!a.at, jm: !!a.jm, zone };
 }
-// Devices with adhan reminders, so the 5-minute check reads only those records.
+// "Between the adhan and the iqamah" du'a reminders: which prayers, and the device's prayer zone.
+export function cleanDua(d) {
+  if (!d || typeof d !== "object") return null;
+  const pr = (Array.isArray(d.pr) ? d.pr : []).filter((p) => ZK_PR.includes(p)).slice(0, 5);
+  const zone = typeof d.zone === "string" && /^[A-Z]{3}\d{2}$/.test(d.zone) ? d.zone : null;
+  return pr.length && zone ? { pr: [...new Set(pr)], zone } : null;
+}
+// Devices with adhan or du'a reminders, so the 5-minute check reads only those records.
 async function azIndex(store, key, on) {
   const idx = (await store.get("az/idx", { type: "json" })) || { keys: [] };
   const has = idx.keys.includes(key);
@@ -1126,6 +1147,17 @@ export function dueAzan(rec, day, now = new Date()) {
   }
   return out;
 }
+// Du'a reminders due in this 5-minute check: just after the adhan, and the device's timed du'a events.
+export function dueDua(rec, day, now = new Date()) {
+  const tz = rec.tz || DEFAULT_TZ, today = localDate(now, tz), m = Math.floor(localHour(now, tz) * 60 + 1e-6), zs = rec.zsent || {}, out = [];
+  if (rec.du && day) for (const p of rec.du.pr) {
+    const t = hmMin(day[p]); if (t == null) continue;
+    if (m >= t + 1 && m - t <= 15 && zs["d_" + p] !== today) out.push({ k: "dazan", key: "d_" + p, v: today, x: p });
+  }
+  const t = now.getTime(), sentEv = rec.sentEv || [];
+  for (const e of rec.ev || []) if (DUA_EV.includes(e.k) && e.t <= t && t - e.t <= 20 * 60000 && !sentEv.includes(e.k + ":" + e.t)) out.push({ k: e.k, ev: e.k + ":" + e.t });
+  return out;
+}
 export async function runAzanReminders(store, webpush, now = new Date(), fetchImpl = fetch) {
   const idx = (await store.get("az/idx", { type: "json" })) || { keys: [] };
   if (!idx.keys.length) return { devices: 0 };
@@ -1135,15 +1167,31 @@ export async function runAzanReminders(store, webpush, now = new Date(), fetchIm
   let sent = 0, failed = 0;
   for (const key of idx.keys) {
     const rec = await store.get(key, { type: "json" });
-    if (!rec || !rec.sub || !rec.az) { gone.push(key); continue; }
-    const today = localDate(now, rec.tz || DEFAULT_TZ);
-    if (!zones.has(rec.az.zone)) { let d = null; try { d = await solatDays(store, rec.az.zone, fetchImpl, now); } catch (e) {} zones.set(rec.az.zone, d); }
-    const zd = zones.get(rec.az.zone), day = zd && zd.days ? zd.days.find((d) => d.date === today) : null;
-    const due = dueAzan(rec, day, now);
-    if (!due.length) continue;
+    if (!rec || !rec.sub || !(rec.az || rec.du || hasDuaEv(rec))) { gone.push(key); continue; }
+    const today = localDate(now, rec.tz || DEFAULT_TZ), zone = (rec.az || rec.du || {}).zone;
+    let day = null;
+    if (zone) {
+      if (!zones.has(zone)) { let d = null; try { d = await solatDays(store, zone, fetchImpl, now); } catch (e) {} zones.set(zone, d); }
+      const zd = zones.get(zone); day = zd && zd.days ? zd.days.find((d) => d.date === today) : null;
+    }
+    const due = rec.az ? dueAzan(rec, day, now) : [], dua = dueDua(rec, day, now);
+    if (!due.length && !dua.length) continue;
     const text = RS_TEXT[rec.lang === "en" ? "en" : "ms"];
     rec.zsent = { ...(rec.zsent || {}) };
+    rec.sentEv = [...(rec.sentEv || [])];
     let dead = false;
+    for (const e of dua) {
+      const tx = text[e.k], title = typeof tx.title === "function" ? tx.title(text.prayers[e.x] || "") : tx.title;
+      try {
+        await webpush.sendNotification(rec.sub, JSON.stringify({ title, body: tx.body, url: tx.url, tag: e.k }), { TTL: 20 * 60, urgency: "high" });
+        sent++; if (e.ev) rec.sentEv.push(e.ev); else rec.zsent[e.key] = e.v;
+      } catch (err) {
+        if (err && (err.statusCode === 404 || err.statusCode === 410)) { await store.delete(key); gone.push(key); dead = true; break; }
+        failed++;
+      }
+    }
+    rec.sentEv = rec.sentEv.slice(-80);
+    if (dead) continue;
     for (const e of due) {
       const h = Math.floor(e.t / 60), mm = String(e.t % 60).padStart(2, "0"), time = `${h % 12 || 12}:${mm} ${text.ampm(h)}`, name = text.prayers[e.x];
       const tx = text[e.k];
