@@ -107,6 +107,18 @@ export function cleanLearn(l) {
   return out;
 }
 export function cleanName(v) { return String(v || "").replace(/[\u0000-\u001f<>]/g, "").replace(/\s+/g, " ").trim().slice(0, 30); }
+// Profile: an app-made picture ("k:c"), the starting page, khatams before the app, and a daily goal.
+export function cleanAv(v) { return typeof v === "string" && /^[a-z]{3,12}:[0-9a-f]{6}$/.test(v) ? v : ""; }
+export function cleanProf(p) {
+  if (!p || typeof p !== "object") return null;
+  const o = {};
+  if (cleanAv(p.av)) o.av = p.av;
+  if (p.start && Number.isInteger(p.start.page) && p.start.page >= 0 && p.start.page <= 604 && typeof p.start.ts === "number" && isIso(p.start.date)) o.start = { page: p.start.page, ts: p.start.ts, date: p.start.date };
+  if (Number.isInteger(p.prior) && p.prior >= 0 && p.prior <= 999) o.prior = p.prior;
+  if ([2, 5, 10, 20].includes(p.goal)) o.goal = p.goal;
+  if (typeof p.avShare === "boolean") o.avShare = p.avShare;
+  return Object.keys(o).length ? o : null;
+}
 export function cleanDoc(doc) {
   if (!doc || typeof doc !== "object") return null;
   const { entries, khatams } = doc;
@@ -125,6 +137,7 @@ export function cleanDoc(doc) {
       reminderMode: s.reminderMode === "fixed" ? "fixed" : "smart",
       weeklyReport: s.weeklyReport !== false,
       name: cleanName(s.name),
+      ...(cleanProf(s.prof) ? { prof: cleanProf(s.prof) } : {}),
     },
     ...(doc.learn !== undefined ? { learn: cleanLearn(doc.learn) } : {}),
   };
@@ -189,8 +202,13 @@ export async function handleJournal(req, store) {
     const auth = await store.get("auth", { type: "json" });
     let doc = current ? current.doc : null;
     // Khatam time-capsule letters are private: only the owner gets them.
-    if (doc && !(await isOwner(req, store))) { const { learn, ...rest } = doc; doc = { ...rest, khatams: doc.khatams.map(({ letter, ...k }) => k) }; }
-    return json({ doc, version: current ? current.version : 0, hasOwner: !!auth });
+    // Visitors see the journal's shape, not its private words: no reflections, life events, khatam notes or letters.
+    const redacted = !!doc && !(await isOwner(req, store));
+    if (redacted) {
+      const { learn, ...rest } = doc;
+      doc = { ...rest, entries: doc.entries.map(({ note, tag, ...e }) => ({ ...e, note: "" })), khatams: doc.khatams.map(({ letter, note, ...k }) => ({ ...k, note: "" })) };
+    }
+    return json({ doc, version: current ? current.version : 0, hasOwner: !!auth, ...(redacted ? { redacted: true } : {}) });
   }
   if (req.method !== "PUT") return json({ error: "method" }, 405);
   if (!(await isOwner(req, store))) return json({ error: "unauthorized" }, 401);
@@ -632,7 +650,9 @@ export async function handleGroup(req, store, now = Date.now()) {
   const name = gName(me.name) || "—";
   const stats = (m) => {
     if (isWeek(b.week)) { m.week = b.week; m.pages = Math.max(0, Math.min(5000, Math.floor(+b.pages || 0))); m.days = Math.max(0, Math.min(7, Math.floor(+b.days || 0))); }
-    m.name = name; m.ts = now; return m;
+    m.name = name; m.ts = now;
+    if (me.av !== undefined) { const av = cleanAv(me.av); if (av) m.av = av; else delete m.av; }
+    return m;
   };
   if (b.op === "create" || b.op === "join") {
     const limited = await rateLimit(req, store, "group-" + b.op, b.op === "create" ? 10 : 20, 3600e3, now);
