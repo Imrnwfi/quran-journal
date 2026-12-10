@@ -154,12 +154,41 @@ function safeEq(a, b) {
   const x = Buffer.from(String(a)), y = Buffer.from(String(b));
   return x.length === y.length && crypto.timingSafeEqual(x, y);
 }
-export async function isOwner(req, store) {
-  const h = req.headers.get("authorization") || "";
-  const m = h.match(/^Bearer\s+([a-f0-9]{64})$/i);
-  if (!m) return false;
+// Owner sessions (2026-12-11): every device that signs in gets its own token, so one device can be signed out
+// without changing the PIN. The old shared token (tokenFor) still works until "sign out all other devices".
+const OWN_SESS_DAYS = 400;
+const cleanDev = (v) => String(v || "").replace(/[\u0000-\u001f<>]/g, "").replace(/\s+/g, " ").trim().slice(0, 48);
+const shaHex = (v) => crypto.createHash("sha256").update(String(v)).digest("hex");
+async function ownerSession(store, auth, dev, now = Date.now()) {
+  const token = crypto.randomBytes(32).toString("hex"), h = shaHex(token);
+  await store.setJSON(`own/s/${h}`, { exp: now + OWN_SESS_DAYS * 86400e3, dev: cleanDev(dev), created: now, seen: now });
+  auth.sess = [...(auth.sess || []).filter((x) => x !== h), h].slice(-30);
+  await store.setJSON("auth", auth);
+  return token;
+}
+export async function ownerAuth(req, store, now = Date.now()) {
+  const m = (req.headers.get("authorization") || "").match(/^Bearer\s+([a-f0-9]{64})$/i);
+  if (!m) return null;
   const auth = await store.get("auth", { type: "json" });
-  return !!auth && safeEq(m[1], tokenFor(auth));
+  if (!auth) return null;
+  if (!auth.noLegacy && safeEq(m[1], tokenFor(auth))) return { auth, legacy: true };
+  const h = shaHex(m[1]);
+  if (!(auth.sess || []).includes(h)) return null;
+  const s = await store.get(`own/s/${h}`, { type: "json" });
+  if (!s || s.exp < now) return null;
+  if (now - (s.seen || 0) > 3600e3) { s.seen = now; await store.setJSON(`own/s/${h}`, s); }
+  return { auth, h, s };
+}
+export async function isOwner(req, store) {
+  return !!(await ownerAuth(req, store));
+}
+async function listSessions(store, hashes, prefix, cur) {
+  const out = [];
+  for (const h of hashes || []) {
+    const s = await store.get(prefix + h, { type: "json" });
+    if (s) out.push({ id: h.slice(0, 12), dev: s.dev || "", created: s.created || 0, seen: s.seen || s.created || 0, current: h === cur });
+  }
+  return out.sort((a, b) => (b.current - a.current) || b.seen - a.seen);
 }
 
 export async function handleAuth(req, store) {
@@ -171,6 +200,30 @@ export async function handleAuth(req, store) {
   if (req.method !== "POST") return json({ error: "method" }, 405);
   let body;
   try { body = await req.json(); } catch { return json({ error: "bad_json" }, 400); }
+  if (["devices", "revoke", "revoke-others", "logout", "session"].includes(body.mode)) {
+    const oa = await ownerAuth(req, store);
+    if (!oa) return json({ error: "unauthorized" }, 401);
+    const a = oa.auth;
+    if (body.mode === "session") return json({ token: oa.legacy ? await ownerSession(store, a, body.dev) : null });
+    if (body.mode === "devices") return json({ devices: await listSessions(store, a.sess, "own/s/", oa.h), legacy: !a.noLegacy && !oa.legacy ? 1 : 0 });
+    if (body.mode === "logout") {
+      if (oa.h) { await store.delete(`own/s/${oa.h}`); a.sess = (a.sess || []).filter((x) => x !== oa.h); await store.setJSON("auth", a); }
+      return json({ ok: true });
+    }
+    if (body.mode === "revoke") {
+      const h = (a.sess || []).find((x) => x.slice(0, 12) === String(body.id || ""));
+      if (!h || h === oa.h) return json({ error: "not_found" }, 404);
+      await store.delete(`own/s/${h}`); a.sess = a.sess.filter((x) => x !== h); await store.setJSON("auth", a);
+      return json({ ok: true });
+    }
+    // revoke-others: keep only this device, and retire the old shared token for good.
+    let token = null, keep = oa.h;
+    if (oa.legacy) { token = await ownerSession(store, a, body.dev); keep = shaHex(token); }
+    for (const h of a.sess || []) if (h !== keep) await store.delete(`own/s/${h}`);
+    a.sess = [keep]; a.noLegacy = true; a.secret = crypto.randomBytes(32).toString("hex");
+    await store.setJSON("auth", a);
+    return json({ ok: true, token });
+  }
   const pin = typeof body.pin === "string" ? body.pin : "";
   const auth = await store.get("auth", { type: "json" });
 
@@ -179,8 +232,9 @@ export async function handleAuth(req, store) {
     if (pin.length < MIN_PIN || pin.length > 64) return json({ error: "pin_too_short" }, 400);
     const salt = crypto.randomBytes(16).toString("hex");
     const created = { salt, hash: scrypt(pin, salt), secret: crypto.randomBytes(32).toString("hex"), createdAt: Date.now() };
+    created.noLegacy = true;
     await store.setJSON("auth", created);
-    return json({ token: tokenFor(created) });
+    return json({ token: await ownerSession(store, created, body.dev) });
   }
 
   if (!auth) return json({ error: "no_owner" }, 404);
@@ -192,7 +246,7 @@ export async function handleAuth(req, store) {
     return json({ error: "wrong_pin", left: MAX_FAILS - fails.length - 1 }, 401);
   }
   if (fails.length) await store.setJSON("auth-fails", { times: [] });
-  return json({ token: tokenFor(auth) });
+  return json({ token: await ownerSession(store, auth, body.dev) });
 }
 
 /* ---------------- journal ---------------- */
@@ -767,9 +821,9 @@ function recoveryCode() {
   return c.match(/.{4}/g).join("-");
 }
 const normRecovery = (c) => String(c || "").toUpperCase().replace(/[^A-Z0-9]/g, "");
-async function newSession(store, user, now) {
+async function newSession(store, user, now, dev) {
   const token = crypto.randomBytes(32).toString("base64url"), h = sha(token);
-  await store.setJSON(`acct/s/${h}`, { uid: user.uid, exp: now + ACCT_SESSION_DAYS * 86400e3 });
+  await store.setJSON(`acct/s/${h}`, { uid: user.uid, exp: now + ACCT_SESSION_DAYS * 86400e3, dev: cleanDev(dev), created: now, seen: now });
   user.sess = [...(user.sess || []), h].slice(-20);
   return token;
 }
@@ -778,6 +832,7 @@ async function acctSession(req, store, now = Date.now()) {
   if (!m || m[1].length > 100) return null;
   const s = await store.get(`acct/s/${sha(m[1])}`, { type: "json" });
   if (!s || s.exp < now) return null;
+  if (now - (s.seen || 0) > 3600e3) { s.seen = now; await store.setJSON(`acct/s/${sha(m[1])}`, s); }
   const user = await store.get(`acct/u/${s.uid}`, { type: "json" });
   return user ? { user, hash: sha(m[1]) } : null;
 }
@@ -802,10 +857,25 @@ export async function handleAccount(req, store, wa, now = Date.now()) {
   if (req.method !== "POST") return json({ error: "method" }, 405);
   let body; try { body = await req.json(); } catch { return json({ error: "bad_json" }, 400); }
   const act = body && body.action;
-  if (act === "logout" || act === "delete" || act === "status" || act === "rename") {
+  if (act === "logout" || act === "delete" || act === "status" || act === "rename" || act === "devices" || act === "revoke" || act === "revoke-others") {
     const ses = await acctSession(req, store, now);
     if (!ses) return json({ error: "unauthorized" }, 401);
     const u = ses.user;
+    if (act === "devices") return json({ devices: await listSessions(store, u.sess, "acct/s/", ses.hash) });
+    if (act === "revoke") {
+      const h = (u.sess || []).find((x) => x.slice(0, 12) === String(body.id || ""));
+      if (!h || h === ses.hash) return json({ error: "not_found" }, 404);
+      await store.delete(`acct/s/${h}`); u.sess = u.sess.filter((x) => x !== h); await store.setJSON(`acct/u/${u.uid}`, u);
+      return json({ ok: true });
+    }
+    if (act === "revoke-others") {
+      for (const h of u.sess || []) if (h !== ses.hash) await store.delete(`acct/s/${h}`);
+      u.sess = [ses.hash];
+      let recovery = null;
+      if (body.rotate) { recovery = recoveryCode(); if (u.rec) await store.delete(`acct/r/${u.rec}`); u.rec = sha(normRecovery(recovery)); await store.setJSON(`acct/r/${u.rec}`, { uid: u.uid }); }
+      await store.setJSON(`acct/u/${u.uid}`, u);
+      return json({ ok: true, recovery });
+    }
     if (act === "status") return json({ name: u.name, passkeys: u.creds.length, created: u.created });
     if (act === "rename") { u.name = acctName(body.name); await store.setJSON(`acct/u/${u.uid}`, u); return json({ ok: true, name: u.name }); }
     if (act === "logout") { await store.delete(`acct/s/${ses.hash}`); u.sess = (u.sess || []).filter((h) => h !== ses.hash); await store.setJSON(`acct/u/${u.uid}`, u); return json({ ok: true }); }
@@ -824,7 +894,7 @@ export async function handleAccount(req, store, wa, now = Date.now()) {
     const map = await store.get(`acct/r/${sha(code)}`, { type: "json" });
     const user = map && (await store.get(`acct/u/${map.uid}`, { type: "json" }));
     if (!user) return json({ error: "not_found" }, 404);
-    const token = await newSession(store, user, now);
+    const token = await newSession(store, user, now, body.dev);
     await store.setJSON(`acct/u/${user.uid}`, user);
     return json({ token, name: user.name, passkeys: user.creds.length });
   }
@@ -868,7 +938,7 @@ export async function handleAccount(req, store, wa, now = Date.now()) {
     user = { uid: ch.uid, name: ch.name || "", created: now, creds: [cred], rec: sha(normRecovery(recovery)), sess: [] };
     await store.setJSON(`acct/r/${user.rec}`, { uid: user.uid });
     await store.setJSON(`acct/c/${sha(cred.id)}`, { uid: user.uid });
-    const token = await newSession(store, user, now);
+    const token = await newSession(store, user, now, body.dev);
     await store.setJSON(`acct/u/${user.uid}`, user);
     return json({ token, recovery, name: user.name, passkeys: 1 });
   }
@@ -894,7 +964,7 @@ export async function handleAccount(req, store, wa, now = Date.now()) {
     } catch (e) { return json({ error: "verify_failed" }, 401); }
     if (!v.verified) return json({ error: "verify_failed" }, 401);
     cred.counter = v.authenticationInfo.newCounter;
-    const token = await newSession(store, user, now);
+    const token = await newSession(store, user, now, body.dev);
     await store.setJSON(`acct/u/${user.uid}`, user);
     return json({ token, name: user.name, passkeys: user.creds.length });
   }
@@ -1068,7 +1138,7 @@ export async function handlePasskey(req, store, wa) {
     if (!v.verified) return json({ error: "verify_failed" }, 401);
     cred.counter = v.authenticationInfo.newCounter;
     await store.setJSON("passkeys", creds);
-    return json({ token: tokenFor(auth) });
+    return json({ token: await ownerSession(store, auth, body.dev) });
   }
   return json({ error: "unknown_action" }, 400);
 }
