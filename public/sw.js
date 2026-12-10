@@ -2,7 +2,7 @@
 // The page itself is network-first (so updates show straight away); CDN libraries and fonts are cache-first.
 // /api/ requests always go to the network and are never cached.
 const CACHE = "quran-journal-v77";
-const CORE = ["./", "index.html", "app-e64a84e45f.js", "manifest.webmanifest", "fonts/kfgqpc-hafs-v18.woff2", "icon-192.png", "icon-512.png", "icon-maskable-512.png", "apple-touch-icon.png", "splash-mark.png", "vendor/react-18.3.1.min.js", "vendor/react-dom-18.3.1.min.js", "vendor/simplewebauthn-13.3.0.min.js"];
+const CORE = ["./", "index.html", "app-64ebebbcb5.js", "manifest.webmanifest", "fonts/kfgqpc-hafs-v18.woff2", "icon-192.png", "icon-512.png", "icon-maskable-512.png", "apple-touch-icon.png", "splash-mark.png", "vendor/react-18.3.1.min.js", "vendor/react-dom-18.3.1.min.js", "vendor/simplewebauthn-13.3.0.min.js"];
 
 self.addEventListener("install", (event) => {
   event.waitUntil(caches.open(CACHE).then((c) => c.addAll(CORE)).then(() => self.skipWaiting()));
@@ -53,7 +53,7 @@ self.addEventListener("push", (event) => {
     self.registration.showNotification(data.title || "Quran Note", {
       body: data.body || "",
       icon: "icon-192.png",
-      badge: "icon-192.png",
+      badge: "badge-96.png",
       tag: data.tag || "daily-reminder",
       renotify: true,
       data: { url: data.url || "./" },
