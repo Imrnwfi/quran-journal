@@ -36,41 +36,58 @@
   ],
   "shortcuts": [
     {
-      "name": "Catat bacaan",
-      "short_name": "Catat",
-      "description": "Terus ke borang catat bacaan",
-      "url": "./?action=log",
+      "name": "Waktu solat",
+      "short_name": "Waktu solat",
+      "description": "Lihat waktu solat JAKIM hari ini",
+      "url": "./?action=solat",
       "icons": [
         {
-          "src": "icon-192.png",
+          "src": "sc-solat.png",
           "sizes": "192x192",
-          "type": "image/png"
+          "type": "image/png",
+          "purpose": "any"
         }
       ]
     },
     {
-      "name": "Sambung bacaan di Quran.com",
+      "name": "Catat bacaan",
+      "short_name": "Catat bacaan",
+      "description": "Terus ke borang catat bacaan",
+      "url": "./?action=log",
+      "icons": [
+        {
+          "src": "sc-log.png",
+          "sizes": "192x192",
+          "type": "image/png",
+          "purpose": "any"
+        }
+      ]
+    },
+    {
+      "name": "Zikir",
+      "short_name": "Zikir",
+      "description": "Buka pembilang zikir",
+      "url": "./?action=zikir",
+      "icons": [
+        {
+          "src": "sc-zikir.png",
+          "sizes": "192x192",
+          "type": "image/png",
+          "purpose": "any"
+        }
+      ]
+    },
+    {
+      "name": "Sambung baca",
       "short_name": "Sambung baca",
       "description": "Buka muka surat seterusnya",
       "url": "./?action=read",
       "icons": [
         {
-          "src": "icon-192.png",
+          "src": "sc-read.png",
           "sizes": "192x192",
-          "type": "image/png"
-        }
-      ]
-    },
-    {
-      "name": "Waktu solat",
-      "short_name": "Waktu solat",
-      "description": "Lihat waktu solat JAKIM",
-      "url": "./?action=solat",
-      "icons": [
-        {
-          "src": "icon-192.png",
-          "sizes": "192x192",
-          "type": "image/png"
+          "type": "image/png",
+          "purpose": "any"
         }
       ]
     }
