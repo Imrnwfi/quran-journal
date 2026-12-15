@@ -773,19 +773,47 @@ export async function handleFeedback(req, store, now = Date.now()) {
   return json({ error: "method" }, 405);
 }
 
-/* ---------------- anonymous usage counts (opt-in) ----------------
-   usage/w/<monday> = { w, n, nw, inst, f: { feature: devices }, t: { feature: opens }, v: { build: devices }, l: { ms, en } }
-   No IDs: each opted-in device sends one tally a week; the server only keeps the weekly totals. */
+/* ---------------- anonymous usage counts (on by default, can be turned off) ----------------
+   usage/w/<monday> = { w, n, nw, inst, f: { feature: devices }, t: { feature: opens }, v: { build: devices }, l: { ms, en },
+     p: { a|i|d: devices }, g: { "01".."16"|"MY"|"X"|"?": devices }, aw: { "0"|"1"|"2"|"4": devices }, vn: { vernum: devices },
+     rd, pg, b: { "0"|"1"|"6"|"21": devices }, kh, st7, s: { sub|pag|zoh|asr|mag|isy: entries },
+     r: { src: link opens }, rn: { src: new devices }, rn0 }
+   No IDs and no IP: each device sends one tally a week (plus one count when it opens a shared link);
+   the state comes from Netlify's geo lookup and only its code is counted. */
 const usageWeek = (now) => { const d = new Date(now); const wd = (d.getUTCDay() + 6) % 7; d.setUTCDate(d.getUTCDate() - wd); return d.toISOString().slice(0, 10); };
-export async function handleUsage(req, store, now = Date.now()) {
+export const USAGE_SRCS = ["ayat", "gambar", "invite", "journal", "sijil", "tahun", "family"];
+const USAGE_SLOTS = ["sub", "pag", "zoh", "asr", "mag", "isy"];
+function geoOf(req, geo) {
+  if (geo && typeof geo === "object") return geo;
+  try { const h = req.headers.get("x-nf-geo"); return h ? JSON.parse(Buffer.from(h, "base64").toString("utf8")) : null; } catch { return null; }
+}
+export function usageGeoKey(geo) {
+  const c = geo && geo.country && String(geo.country.code || "").toUpperCase();
+  if (!c) return "?";
+  if (c !== "MY") return "X";
+  const s = String((geo.subdivision && geo.subdivision.code) || "").replace(/^MY-/i, "");
+  return /^(0[1-9]|1[0-6])$/.test(s) ? s : "MY";
+}
+const bump = (o, k, by = 1) => { o[k] = (o[k] || 0) + by; };
+const intIn = (v, lo, hi) => (Number.isInteger(v) && v >= lo && v <= hi ? v : null);
+export async function handleUsage(req, store, now = Date.now(), geo = null) {
   if (req.method === "POST") {
+    let b; try { b = await req.json(); } catch (e) { return json({ error: "bad_json" }, 400); }
+    const w = usageWeek(now), key = `usage/w/${w}`;
+    if (b && typeof b.click === "string") {
+      if (!USAGE_SRCS.includes(b.click)) return json({ error: "invalid" }, 400);
+      const limited = await rateLimit(req, store, "uclick", 30, 86400e3, now);
+      if (limited) return limited;
+      const agg = (await store.get(key, { type: "json" })) || { w, n: 0, nw: 0, inst: 0, f: {}, t: {}, v: {}, l: {} };
+      agg.r = agg.r || {}; bump(agg.r, b.click);
+      await store.setJSON(key, agg);
+      return json({ ok: true });
+    }
     const limited = await rateLimit(req, store, "usage", 6, 86400e3, now);
     if (limited) return limited;
-    let b; try { b = await req.json(); } catch (e) { return json({ error: "bad_json" }, 400); }
     const c = b && b.c && typeof b.c === "object" && !Array.isArray(b.c) ? b.c : null;
     if (!c) return json({ error: "invalid" }, 400);
     const ent = Object.entries(c).filter(([k, v]) => /^[a-z0-9_-]{1,24}$/.test(k) && Number.isInteger(v) && v >= 1).slice(0, 60);
-    const w = usageWeek(now), key = `usage/w/${w}`;
     const agg = (await store.get(key, { type: "json" })) || { w, n: 0, nw: 0, inst: 0, f: {}, t: {}, v: {}, l: {} };
     agg.n += 1;
     if (b.nw === 1) agg.nw += 1;
@@ -797,6 +825,29 @@ export async function handleUsage(req, store, now = Date.now()) {
     const ver = /^[a-f0-9]{1,12}$/.test(String(b.v || "")) ? String(b.v) : "?";
     if (ver in agg.v || Object.keys(agg.v).length < 40) agg.v[ver] = (agg.v[ver] || 0) + 1;
     const lang = b.l === "en" ? "en" : "ms"; agg.l[lang] = (agg.l[lang] || 0) + 1;
+    agg.g = agg.g || {}; bump(agg.g, usageGeoKey(geoOf(req, geo)));
+    if (["a", "i", "d"].includes(b.p)) { agg.p = agg.p || {}; bump(agg.p, b.p); }
+    const vn = intIn(b.vn, 1, 9999);
+    if (vn !== null) { agg.vn = agg.vn || {}; if (vn in agg.vn || Object.keys(agg.vn).length < 40) bump(agg.vn, vn); }
+    const aw = intIn(b.aw, 0, 52);
+    if (aw !== null) {
+      agg.aw = agg.aw || {}; bump(agg.aw, aw >= 4 ? "4" : aw >= 2 ? "2" : String(aw));
+      if (b.nw === 1) {
+        if (USAGE_SRCS.includes(b.src)) { agg.rn = agg.rn || {}; bump(agg.rn, b.src); }
+        else agg.rn0 = (agg.rn0 || 0) + 1;
+      }
+    }
+    if (b.rd === 1) {
+      const pg = intIn(b.pg, 0, 5000) || 0;
+      agg.rd = (agg.rd || 0) + 1; agg.pg = (agg.pg || 0) + pg;
+      agg.b = agg.b || {}; bump(agg.b, pg === 0 ? "0" : pg <= 5 ? "1" : pg <= 20 ? "6" : "21");
+      agg.kh = (agg.kh || 0) + (intIn(b.kh, 0, 20) || 0);
+      if (b.st7 === 1) agg.st7 = (agg.st7 || 0) + 1;
+      if (b.s && typeof b.s === "object" && !Array.isArray(b.s)) for (const k of USAGE_SLOTS) {
+        const v = intIn(b.s[k], 1, 60);
+        if (v) { agg.s = agg.s || {}; bump(agg.s, k, v); }
+      }
+    }
     await store.setJSON(key, agg);
     return json({ ok: true });
   }
