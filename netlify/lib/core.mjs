@@ -781,7 +781,7 @@ export async function handleFeedback(req, store, now = Date.now()) {
    No IDs and no IP: each device sends one tally a week (plus one count when it opens a shared link);
    the state comes from Netlify's geo lookup and only its code is counted. */
 const usageWeek = (now) => { const d = new Date(now); const wd = (d.getUTCDay() + 6) % 7; d.setUTCDate(d.getUTCDate() - wd); return d.toISOString().slice(0, 10); };
-export const USAGE_SRCS = ["ayat", "gambar", "invite", "journal", "sijil", "tahun", "family"];
+export const USAGE_SRCS = ["ayat", "gambar", "invite", "journal", "sijil", "tahun", "family", "zikir"];
 const USAGE_SLOTS = ["sub", "pag", "zoh", "asr", "mag", "isy"];
 function geoOf(req, geo) {
   if (geo && typeof geo === "object") return geo;
@@ -852,6 +852,12 @@ export async function handleUsage(req, store, now = Date.now(), geo = null) {
     return json({ ok: true });
   }
   if (req.method !== "GET") return json({ error: "method" }, 405);
+  if (new URL(req.url).searchParams.get("pub") === "1") {
+    // public, rounded community count: devices that opened Zikir this or last week (hidden below 50)
+    const cur = await store.get(`usage/w/${usageWeek(now)}`, { type: "json" }), prev = await store.get(`usage/w/${usageWeek(now - 7 * 86400e3)}`, { type: "json" });
+    const z = Math.max((cur && cur.f && cur.f.zikir) || 0, (prev && prev.f && prev.f.zikir) || 0);
+    return json({ zk: z >= 50 ? Math.floor(z / 10) * 10 : null });
+  }
   if (!(await isOwner(req, store))) return json({ error: "forbidden" }, 403);
   const weeks = [];
   for (let i = 0; i < 12; i++) {
