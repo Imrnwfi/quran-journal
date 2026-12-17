@@ -9,9 +9,13 @@ const ALPHABET = "ءبتثجحخدذرزسشصضطظعغفقكلمنهويا" + 
 
 env.allowLocalModels = false;
 env.useBrowserCache = true;
+// Use several CPU threads when the page is cross-origin isolated (SharedArrayBuffer available).
+const THREADS = self.crossOriginIsolated ? Math.max(1, Math.min(4, (navigator.hardwareConcurrency || 2) - 1)) : 1;
 try {
-  env.backends.onnx.wasm.numThreads = 1;
+  env.backends.onnx.wasm.numThreads = THREADS;
+  ort.env.wasm.numThreads = THREADS;
 } catch {}
+const maxTok = (a) => Math.min(224, Math.ceil(a.length / 16000 * 7) + 16);
 
 let noLang = false, asr = null, asrP = null, taj = null, tajP = null, fe = null, syms = null;
 
@@ -144,15 +148,15 @@ self.onmessage = async ({ data: m }) => {
     } else if (m.t === "asr") {
       const a = await loadAsr();
       let out;
-      if (noLang) out = await a(m.audio);
+      if (noLang) out = await a(m.audio, { max_new_tokens: maxTok(m.audio) });
       else try {
-        out = await a(m.audio, { language: "arabic", task: "transcribe" });
+        out = await a(m.audio, { language: "arabic", task: "transcribe", max_new_tokens: maxTok(m.audio) });
       } catch (e) {
         // Some exported Quran models carry no multilingual flag: their generation config already fixes the language.
         if (!/English-only|multilingual|language/i.test(String(e && e.message))) throw e;
-        noLang = true, out = await a(m.audio);
+        noLang = true, out = await a(m.audio, { max_new_tokens: maxTok(m.audio) });
       }
-      reply({ ok: true, text: (out && out.text) || "" });
+      reply({ ok: true, text: (out && out.text) || "", th: THREADS });
     } else if (m.t === "taj") {
       reply({ ok: true, ...await runTaj(m.audio) });
     } else if (m.t === "clear") {
