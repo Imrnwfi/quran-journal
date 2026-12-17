@@ -1,8 +1,8 @@
 // Offline support + push notifications.
 // The page itself is network-first (so updates show straight away); CDN libraries and fonts are cache-first.
 // /api/ requests always go to the network and are never cached.
-const CACHE = "quran-journal-v91";
-const CORE = ["./", "index.html", "app-844fc52f4a.js", "en-7abfb51f95.js", "manifest.webmanifest", "fonts/kfgqpc-hafs-v18.woff2", "icon-192.png", "icon-512.png", "icon-maskable-512.png", "apple-touch-icon.png", "splash-mark.png", "vendor/react-18.3.1.min.js", "vendor/react-dom-18.3.1.min.js", "vendor/simplewebauthn-13.3.0.min.js"];
+const CACHE = "quran-journal-v92";
+const CORE = ["./", "index.html", "app-abe3409f82.js", "en-b3b4b76d0a.js", "manifest.webmanifest", "fonts/kfgqpc-hafs-v18.woff2", "icon-192.png", "icon-512.png", "icon-maskable-512.png", "apple-touch-icon.png", "splash-mark.png", "vendor/react-18.3.1.min.js", "vendor/react-dom-18.3.1.min.js", "vendor/simplewebauthn-13.3.0.min.js"];
 
 self.addEventListener("install", (event) => {
   event.waitUntil(caches.open(CACHE).then((c) => c.addAll(CORE)).then(() => self.skipWaiting()));
@@ -21,6 +21,7 @@ self.addEventListener("fetch", (event) => {
   if (req.method !== "GET") return;
   const url = new URL(req.url);
   if (req.destination === "audio" || /\.mp3$/i.test(url.pathname)) return; // audio streams straight from the network
+  if (/(^|\.)(huggingface\.co|hf\.co)$/.test(url.hostname) || url.pathname.includes("/onnxruntime-web@")) return; // AI models: cached by the AI worker itself
 
   if (url.origin === self.location.origin) {
     if (url.pathname.startsWith("/api/")) return;

@@ -13,3 +13,13 @@ sed -i "s/$OLDA/app-$AH.js/g; s/$OLDE/en-$EH.js/g" $R/index.html $R/sw.js
 [ -n "$VER" ] && sed -i "s/quran-journal-v[0-9]*/quran-journal-v$VER/" $R/sw.js
 echo "{\"v\":\"$AH\",\"t\":\"$(date -u +%Y-%m-%dT%H:%M:%S.000Z)\"}" > $R/version.json
 echo "app-$AH.js en-$EH.js"
+# Keep the CSP hashes of index.html's inline scripts in step with their content.
+python3 - "$R" <<'PY'
+import re, hashlib, base64, sys
+R = sys.argv[1]
+html = open(f"{R}/index.html").read()
+hs = ["'sha256-" + base64.b64encode(hashlib.sha256(b.encode()).digest()).decode() + "'" for b in re.findall(r'<script(?![^>]*\bsrc=)[^>]*>(.*?)</script>', html, re.S)]
+h = open(f"{R}/_headers").read()
+h = re.sub(r"(script-src 'self')((?: 'sha256-[^']+')+)", lambda m: m.group(1) + " " + " ".join(hs), h, count=1)
+open(f"{R}/_headers", "w").write(h)
+PY
