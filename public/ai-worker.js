@@ -13,7 +13,7 @@ try {
   env.backends.onnx.wasm.numThreads = 1;
 } catch {}
 
-let asr = null, asrP = null, taj = null, tajP = null, fe = null, syms = null;
+let noLang = false, asr = null, asrP = null, taj = null, tajP = null, fe = null, syms = null;
 
 function post(m) {
   self.postMessage(m);
@@ -142,7 +142,16 @@ self.onmessage = async ({ data: m }) => {
       m.k === "taj" ? await loadTaj() : await loadAsr();
       reply({ ok: true });
     } else if (m.t === "asr") {
-      const a = await loadAsr(), out = await a(m.audio, { language: "arabic", task: "transcribe" });
+      const a = await loadAsr();
+      let out;
+      if (noLang) out = await a(m.audio);
+      else try {
+        out = await a(m.audio, { language: "arabic", task: "transcribe" });
+      } catch (e) {
+        // Some exported Quran models carry no multilingual flag: their generation config already fixes the language.
+        if (!/English-only|multilingual|language/i.test(String(e && e.message))) throw e;
+        noLang = true, out = await a(m.audio);
+      }
       reply({ ok: true, text: (out && out.text) || "" });
     } else if (m.t === "taj") {
       reply({ ok: true, ...await runTaj(m.audio) });
