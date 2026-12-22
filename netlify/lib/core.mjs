@@ -523,6 +523,7 @@ export async function handleRemind(req, store, webpush, now = Date.now()) {
     sent: old.sent && typeof old.sent === "object" ? old.sent : {},
     ev: cleanEvents(body.ev, now), sentEv: Array.isArray(old.sentEv) ? old.sentEv.slice(-60) : [],
     zk: cleanZk(body.zk), zsent: old.zsent && typeof old.zsent === "object" ? old.zsent : {}, az: cleanAzan(body.az), du: cleanDua(body.du),
+    uz: okDate(body.uz) || null,
     upd: now,
   };
   const off = rec.daily == null && rec.waqiah == null && rec.mulk == null && !rec.ev.length && !rec.zk && !rec.az && !rec.du;
@@ -535,9 +536,10 @@ export async function handleRemind(req, store, webpush, now = Date.now()) {
 export function dueReminders(rec, now = new Date()) {
   const tz = okTz(rec.tz), today = localDate(now, tz), h = Math.floor(localHour(now, tz)), sent = rec.sent || {}, done = rec.done || {};
   const due = [];
-  if (rec.daily != null && rec.lastRead !== today && sent.daily !== today && h >= rec.daily && h <= 23) due.push("daily");
-  if (rec.waqiah != null && done["56"] !== today && sent.waqiah !== today && h >= rec.waqiah && h < 12) due.push("waqiah");
-  if (rec.mulk != null && done["67"] !== today && sent.mulk !== today && h >= rec.mulk && h <= 23) due.push("mulk");
+  const quiet = !!rec.uz && today <= rec.uz; // reading reminders paused (period mode) until this date
+  if (!quiet && rec.daily != null && rec.lastRead !== today && sent.daily !== today && h >= rec.daily && h <= 23) due.push("daily");
+  if (!quiet && rec.waqiah != null && done["56"] !== today && sent.waqiah !== today && h >= rec.waqiah && h < 12) due.push("waqiah");
+  if (!quiet && rec.mulk != null && done["67"] !== today && sent.mulk !== today && h >= rec.mulk && h <= 23) due.push("mulk");
   const t = now.getTime(), sentEv = rec.sentEv || [];
   const events = (rec.ev || []).filter((e) => !DUA_EV.includes(e.k) && e.t <= t && t - e.t <= 90 * 60000 && !sentEv.includes(e.t));
   const zk = [], z = rec.zk, zs = rec.zsent || {};
