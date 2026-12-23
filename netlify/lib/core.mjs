@@ -775,6 +775,42 @@ export async function handleFeedback(req, store, now = Date.now()) {
   return json({ error: "method" }, 405);
 }
 
+/* ---------------- automatic error reports (no personal data) ----------------
+   errlog/all = [{ id, m, s, n, first, last, v: { vernum: n }, p: { a|i|d: n }, c: { tab: n }, l: { ms|en: n }, w }] grouped by message + source.
+   No IP, no user id, no text the user typed: only the error message, file:line of our own code, app version, platform and tab. */
+export async function handleErrLog(req, store, now = Date.now()) {
+  const url = new URL(req.url);
+  if (req.method === "POST") {
+    const limited = await rateLimit(req, store, "errlog", 20, 86400e3, now);
+    if (limited) return limited;
+    let b; try { b = await req.json(); } catch (e) { return json({ error: "bad_json" }, 400); }
+    const clip = (v, n) => String(v || "").replace(/[\u0000-\u001f<>]/g, " ").trim().slice(0, n);
+    const m = clip(b && b.m, 200), s = clip(b && b.s, 200);
+    if (m.length < 2) return json({ error: "invalid" }, 400);
+    const v = Number.isInteger(b.v) && b.v > 0 && b.v < 100000 ? String(b.v) : "?", p = ["a", "i", "d"].includes(b.p) ? b.p : "?";
+    const c = /^[a-z0-9_-]{1,24}$/i.test(String(b.c || "")) ? String(b.c) : "-", l = b.l === "en" ? "en" : "ms";
+    const id = crypto.createHash("sha1").update(m + "|" + s.replace(/:\d+:\d+/g, "")).digest("hex").slice(0, 12);
+    const all = (await store.get("errlog/all", { type: "json" })) || [];
+    let it = all.find((x) => x.id === id);
+    if (!it) { it = { id, m, s, n: 0, first: now, last: now, v: {}, p: {}, c: {}, l: {} }; all.unshift(it); }
+    const cap = (o, k) => { if (k in o || Object.keys(o).length < 20) o[k] = (o[k] || 0) + 1; };
+    it.n += 1; it.last = now; it.s = s || it.s; cap(it.v, v); cap(it.p, p); cap(it.c, c); cap(it.l, l);
+    all.sort((x, y) => y.last - x.last);
+    await store.setJSON("errlog/all", all.slice(0, 120));
+    return json({ ok: true });
+  }
+  if (!(await isOwner(req, store))) return json({ error: "forbidden" }, 403);
+  const all = (await store.get("errlog/all", { type: "json" })) || [];
+  if (req.method === "GET") return json({ items: all });
+  if (req.method === "DELETE") {
+    const id = String(url.searchParams.get("id") || "");
+    const left = id === "all" ? [] : all.filter((x) => x.id !== id);
+    await store.setJSON("errlog/all", left);
+    return json({ items: left });
+  }
+  return json({ error: "method" }, 405);
+}
+
 /* ---------------- anonymous usage counts (on by default, can be turned off) ----------------
    usage/w/<monday> = { w, n, nw, inst, f: { feature: devices }, t: { feature: opens }, v: { build: devices }, l: { ms, en },
      p: { a|i|d: devices }, g: { "01".."16"|"MY"|"X"|"?": devices }, aw: { "0"|"1"|"2"|"4": devices }, vn: { vernum: devices },
