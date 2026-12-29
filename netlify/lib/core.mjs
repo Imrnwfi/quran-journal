@@ -811,6 +811,39 @@ export async function handleErrLog(req, store, now = Date.now()) {
   return json({ error: "method" }, 405);
 }
 
+/* ---------------- move to a new address: one-time snapshot of this phone's app data ---------------- */
+const MIG_KEY_RE = /^(quran-journal|qn-|quran-note)[a-z0-9_.:-]{0,60}$/i;
+export async function handleMigrate(req, store, now = Date.now()) {
+  const url = new URL(req.url);
+  const h = (c) => `mig/${crypto.createHash("sha256").update(String(c)).digest("hex")}`;
+  if (req.method === "POST") {
+    const limited = await rateLimit(req, store, "mig-make", 10, 3600e3, now);
+    if (limited) return limited;
+    const raw = await req.text();
+    if (raw.length > 3000000) return json({ error: "too_large" }, 413);
+    let b; try { b = JSON.parse(raw); } catch (e) { return json({ error: "bad_json" }, 400); }
+    const snap = b && b.snap;
+    if (!snap || typeof snap !== "object" || Array.isArray(snap)) return json({ error: "invalid" }, 400);
+    const keys = Object.keys(snap);
+    if (!keys.length || keys.length > 400 || !keys.every((k) => MIG_KEY_RE.test(k) && typeof snap[k] === "string")) return json({ error: "invalid" }, 400);
+    let code = "";
+    for (let i = 0; i < 24; i++) code += CODE_ABC[crypto.getRandomValues(new Uint8Array(1))[0] % CODE_ABC.length];
+    await store.setJSON(h(code), { snap, exp: now + 30 * 60e3 });
+    return json({ code });
+  }
+  if (req.method === "GET") {
+    const limited = await rateLimit(req, store, "mig-get", 30, 3600e3, now);
+    if (limited) return limited;
+    const code = String(url.searchParams.get("code") || "").toUpperCase().replace(/[^A-Z0-9]/g, "");
+    if (code.length !== 24) return json({ error: "bad_code" }, 400);
+    const item = await store.get(h(code), { type: "json" });
+    if (!item || item.exp < now) { if (item) await store.delete(h(code)); return json({ error: "not_found" }, 404); }
+    await store.delete(h(code)); // one use only
+    return json({ snap: item.snap });
+  }
+  return json({ error: "method" }, 405);
+}
+
 /* ---------------- anonymous usage counts (on by default, can be turned off) ----------------
    usage/w/<monday> = { w, n, nw, inst, f: { feature: devices }, t: { feature: opens }, v: { build: devices }, l: { ms, en },
      p: { a|i|d: devices }, g: { "01".."16"|"MY"|"X"|"?": devices }, aw: { "0"|"1"|"2"|"4": devices }, vn: { vernum: devices },
