@@ -828,7 +828,7 @@ export async function handleMigrate(req, store, now = Date.now()) {
     if (!keys.length || keys.length > 400 || !keys.every((k) => MIG_KEY_RE.test(k) && typeof snap[k] === "string")) return json({ error: "invalid" }, 400);
     let code = "";
     for (let i = 0; i < 24; i++) code += CODE_ABC[crypto.getRandomValues(new Uint8Array(1))[0] % CODE_ABC.length];
-    await store.setJSON(h(code), { snap, exp: now + 30 * 60e3 });
+    await store.setJSON(h(code), { snap, exp: now + 24 * 3600e3 });
     return json({ code });
   }
   if (req.method === "GET") {
