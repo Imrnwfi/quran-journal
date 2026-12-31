@@ -1,8 +1,8 @@
 // Offline support + push notifications.
 // The page itself is network-first (so updates show straight away); CDN libraries and fonts are cache-first.
 // /api/ requests always go to the network and are never cached.
-const CACHE = "quran-journal-v115";
-const CORE = ["./", "index.html", "app-84be333cdf.js", "en-c359b364e9.js", "manifest.webmanifest", "fonts/kfgqpc-hafs-v18.woff2", "icon-192.png", "icon-512.png", "icon-maskable-512.png", "apple-touch-icon.png", "splash-mark.png", "vendor/react-18.3.1.min.js", "vendor/react-dom-18.3.1.min.js", "vendor/simplewebauthn-13.3.0.min.js"];
+const CACHE = "quran-journal-v116";
+const CORE = ["./", "index.html", "app-855833ac36.js", "en-c359b364e9.js", "manifest.webmanifest", "fonts/kfgqpc-hafs-v18.woff2", "icon-192.png", "icon-512.png", "icon-maskable-512.png", "apple-touch-icon.png", "splash-mark.png", "vendor/react-18.3.1.min.js", "vendor/react-dom-18.3.1.min.js", "vendor/simplewebauthn-13.3.0.min.js"];
 
 self.addEventListener("install", (event) => {
   event.waitUntil(caches.open(CACHE).then((c) => c.addAll(CORE)).then(() => self.skipWaiting()));
