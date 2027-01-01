@@ -103,6 +103,24 @@ export function cleanLearn(l) {
     if (Array.isArray(l.tz.s)) t.s = [...new Set(l.tz.s.filter(okId))].slice(0, 100);
     out.tz = t;
   }
+  // Group memberships follow the account: the family challenge (f) and the tazkirah group (t).
+  // g: null means the member left; an invalid g is dropped so it can never erase a group on another phone.
+  if (l.grp && typeof l.grp === "object" && !Array.isArray(l.grp)) {
+    const ts = (v) => Math.max(0, Math.min(1e13, Math.floor(+v || 0))), grp = {}, f = l.grp.f, t = l.grp.t;
+    if (f && typeof f === "object") {
+      const g = f.g;
+      if (g === null) grp.f = { ts: ts(f.ts), g: null };
+      else if (g && typeof g === "object" && /^[A-Z0-9]{6}$/.test(g.code) && /^[a-z0-9]{8,24}$/.test(g.id) && typeof g.key === "string" && /^[a-z0-9]{16,64}$/.test(g.key))
+        grp.f = { ts: ts(f.ts), g: { code: g.code, id: g.id, key: g.key, name: cleanName(g.name) } };
+    }
+    if (t && typeof t === "object") {
+      const g = t.g;
+      if (g === null) grp.t = { ts: ts(t.ts), g: null };
+      else if (g && typeof g === "object" && /^[A-HJ-NP-Z2-9]{8}$/.test(g.code) && typeof g.me === "string" && /^[a-z0-9]{8,32}$/.test(g.me))
+        grp.t = { ts: ts(t.ts), g: { code: g.code, me: g.me, myName: cleanName(g.myName), name: String(g.name || "").replace(/[\u0000-\u001f<>]/g, "").trim().slice(0, 40) } };
+    }
+    if (grp.f || grp.t) out.grp = grp;
+  }
   if (Array.isArray(l.sfav)) out.sfav = [...new Set(l.sfav.map((n) => Math.floor(+n)).filter((n) => n >= 1 && n <= 114))].slice(0, 114);
   return out;
 }
@@ -279,6 +297,7 @@ export async function handleJournal(req, store) {
     const prev = new Map(current.doc.khatams.map((k) => [k.id, k]));
     doc.khatams = doc.khatams.map((k) => (k.letter === undefined && prev.get(k.id)?.letter ? { ...k, letter: prev.get(k.id).letter } : k));
     if (doc.learn === undefined && current.doc.learn) doc.learn = current.doc.learn;
+    else if (doc.learn && !doc.learn.grp && current.doc.learn && current.doc.learn.grp) doc.learn.grp = current.doc.learn.grp;
   }
   const next = { doc, version: version + 1, updatedAt: Date.now() };
   await store.setJSON("journal", next);
@@ -979,6 +998,7 @@ export async function handleAccount(req, store, wa, now = Date.now()) {
     const doc = cleanDoc(body.doc);
     if (!doc) return json({ error: "invalid_doc" }, 400);
     if (current && current.doc && doc.learn === undefined && current.doc.learn) doc.learn = current.doc.learn;
+    else if (current && current.doc && doc.learn && !doc.learn.grp && current.doc.learn && current.doc.learn.grp) doc.learn.grp = current.doc.learn.grp; // older app without group sync
     await store.setJSON(`acct/d/${uid}`, { doc, version: version + 1, updatedAt: now });
     return json({ version: version + 1 });
   }
