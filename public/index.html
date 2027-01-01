@@ -129,13 +129,13 @@
   @keyframes qtPulse1 { 0% { box-shadow: 0 0 0 0 rgba(230,192,104,.75); } 100% { box-shadow: 0 0 0 16px rgba(230,192,104,0); } }
   .qt-pulse1 { animation: qtPulse1 .9s ease-out 1; }
   @media (prefers-reduced-motion: reduce) { .qt-bob, .qt-pulse1, .nt-drop, .nt-rise { animation: none; } .qt-press:active { transform: none; } }
-  .lp-page > section, .lp-page > div > section { background: transparent !important; border: none !important; box-shadow: none !important; border-radius: 0 !important; margin-bottom: 0 !important; overflow: visible !important; }
+  .lp-page > section:not([data-qzth]), .lp-page > div > section:not([data-qzth]) { background: transparent !important; border: none !important; box-shadow: none !important; border-radius: 0 !important; margin-bottom: 0 !important; overflow: visible !important; }
   .lp-page > section > button[aria-expanded]:first-child { pointer-events: none; padding: 2px 0 14px !important; }
   .lp-page > section > button[aria-expanded]:first-child > span:last-child { display: none !important; }
   .lp-page > section > button[aria-expanded]:first-child > span:nth-child(2) > span:first-child { font-size: 22px; line-height: 1.25; }
   .lp-page > section > button[aria-expanded]:first-child > span:first-child { width: 42px !important; height: 42px !important; }
   .lp-page > section > .qt-fade { padding: 0 !important; }
-  .lt-flat > section { background: transparent !important; border: none !important; box-shadow: none !important; border-radius: 0 !important; margin: 0 !important; padding: 0 14px 12px !important; }
+  .lt-flat > section:not([data-qzth]) { background: transparent !important; border: none !important; box-shadow: none !important; border-radius: 0 !important; margin: 0 !important; padding: 0 14px 12px !important; }
   .lt-flat:not([data-k="hadis"]) > section > div:first-child { display: none !important; }
   .lt-flat[data-k="hadis"] > section > div:first-child > span:first-child { display: none !important; }
   .qt-car { scrollbar-width: none; transition: height 0.25s ease; }
@@ -255,6 +255,6 @@
 <script src="vendor/simplewebauthn-13.3.0.min.js"></script>
 
 <script>window.__QN_EN_SRC = "en-c359b364e9.js"; try { if ((JSON.parse(localStorage.getItem("quran-journal-settings") || "{}").lang) === "en") document.write('<script src="en-c359b364e9.js"><\/script>'); } catch (e) {}</script>
-<script defer src="app-cdbefdc4fe.js"></script>
+<script defer src="app-b6bcf4b404.js"></script>
 </body>
 </html>
