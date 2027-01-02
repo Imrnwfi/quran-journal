@@ -702,9 +702,22 @@ const GROUP_MAX = 15;
 const hashKey = (k) => crypto.createHash("sha256").update(String(k)).digest("hex");
 const gName = (v, n = 30) => String(v || "").replace(/[\u0000-\u001f<>]/g, "").replace(/\s+/g, " ").trim().slice(0, n);
 const isWeek = (w) => typeof w === "string" && /^\d{4}-\d{2}-\d{2}$/.test(w);
+// Weekly family totals for the streak, the 6-week chart, badges and "khatam together".
+// cum grows by what each week adds, so it survives the 26-week trim; leaving members never lower a past week.
+function recordWeek(g, week) {
+  if (!isWeek(week)) return;
+  const t = g.members.reduce((s, m) => s + (m.week === week ? m.pages || 0 : 0), 0);
+  const all = g.members.length >= 2 && g.members.every((m) => m.week === week && m.pages > 0);
+  g.hist = g.hist && typeof g.hist === "object" ? g.hist : {};
+  const old = g.hist[week] ? g.hist[week].t || 0 : 0;
+  g.cum = Math.max(0, (g.cum || 0) + t - old);
+  g.hist[week] = { t, g: g.goal || 0, a: all || (g.hist[week] && g.hist[week].a) ? 1 : 0 };
+  const keys = Object.keys(g.hist).sort();
+  for (const k of keys.slice(0, Math.max(0, keys.length - 26))) delete g.hist[k];
+}
 const ownerOf = (g) => g.owner || (g.members[0] && g.members[0].id) || null;
 function publicGroup(g) {
-  return { name: g.name, goal: g.goal, created: g.created, owner: g.owner || (g.members[0] && g.members[0].id) || null, members: g.members.map(({ key, ...m }) => m) };
+  return { name: g.name, goal: g.goal, created: g.created, owner: g.owner || (g.members[0] && g.members[0].id) || null, pic: g.pic || null, hist: g.hist || {}, cum: g.cum || 0, members: g.members.map(({ key, ...m }) => m) };
 }
 export async function handleGroup(req, store, now = Date.now()) {
   const url = new URL(req.url);
@@ -741,6 +754,7 @@ export async function handleGroup(req, store, now = Date.now()) {
       if (!(await store.get(`group/${code}`, { type: "json" }))) break;
     }
     const g = { name: gName(b.name, 40) || "Keluarga", goal: Math.max(0, Math.min(5000, Math.floor(+b.goal || 0))), created: now, owner: id, members: [stats({ id, key: hashKey(key) })] };
+    recordWeek(g, b.week);
     await store.setJSON(`group/${code}`, g);
     return json({ code, group: publicGroup(g) });
   }
@@ -759,11 +773,15 @@ export async function handleGroup(req, store, now = Date.now()) {
     } else stats(g.members[i]);
     // Only the leader (the creator, or whoever took over) changes the goal; older apps may still send one.
     if (b.goal !== undefined && i >= 0 && ownerOf(g) === id) g.goal = Math.max(0, Math.min(5000, Math.floor(+b.goal || 0)));
-  } else if (b.op === "rename" || b.op === "kick") {
+    recordWeek(g, b.week);
+  } else if (b.op === "rename" || b.op === "kick" || b.op === "pic") {
     if (!mine) return json({ error: "not_member" }, 403);
     if (ownerOf(g) !== id) return json({ error: "not_owner" }, 403);
     if (b.op === "rename") g.name = gName(b.groupName, 40) || g.name;
-    else {
+    else if (b.op === "pic") {
+      const p = b.pic;
+      g.pic = p && typeof p === "object" && /^[a-z]{3,10}$/.test(p.k) && /^[a-z]{3,10}$/.test(p.c || "asal") ? { k: p.k, c: p.c || "asal" } : null;
+    } else {
       const t = g.members.findIndex((m) => m.id === b.target);
       if (t < 0 || g.members[t].id === id) return json({ error: "bad_target" }, 400);
       g.members.splice(t, 1);
