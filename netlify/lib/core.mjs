@@ -702,8 +702,9 @@ const GROUP_MAX = 15;
 const hashKey = (k) => crypto.createHash("sha256").update(String(k)).digest("hex");
 const gName = (v, n = 30) => String(v || "").replace(/[\u0000-\u001f<>]/g, "").replace(/\s+/g, " ").trim().slice(0, n);
 const isWeek = (w) => typeof w === "string" && /^\d{4}-\d{2}-\d{2}$/.test(w);
+const ownerOf = (g) => g.owner || (g.members[0] && g.members[0].id) || null;
 function publicGroup(g) {
-  return { name: g.name, goal: g.goal, created: g.created, members: g.members.map(({ key, ...m }) => m) };
+  return { name: g.name, goal: g.goal, created: g.created, owner: g.owner || (g.members[0] && g.members[0].id) || null, members: g.members.map(({ key, ...m }) => m) };
 }
 export async function handleGroup(req, store, now = Date.now()) {
   const url = new URL(req.url);
@@ -724,7 +725,7 @@ export async function handleGroup(req, store, now = Date.now()) {
   if (!id || !key) return json({ error: "bad_member" }, 400);
   const name = gName(me.name) || "—";
   const stats = (m) => {
-    if (isWeek(b.week)) { m.week = b.week; m.pages = Math.max(0, Math.min(5000, Math.floor(+b.pages || 0))); m.days = Math.max(0, Math.min(7, Math.floor(+b.days || 0))); }
+    if (isWeek(b.week)) { m.week = b.week; m.pages = Math.max(0, Math.min(5000, Math.floor(+b.pages || 0))); m.days = Math.max(0, Math.min(7, Math.floor(+b.days || 0))); if (b.mask !== undefined) m.mask = Math.max(0, Math.min(127, Math.floor(+b.mask || 0))); else delete m.mask; }
     m.name = name; m.ts = now;
     if (me.av !== undefined) { const av = cleanAv(me.av); if (av) m.av = av; else delete m.av; }
     return m;
@@ -739,7 +740,7 @@ export async function handleGroup(req, store, now = Date.now()) {
       code = ""; for (let i = 0; i < 6; i++) code += CODE_ABC[crypto.getRandomValues(new Uint8Array(1))[0] % CODE_ABC.length];
       if (!(await store.get(`group/${code}`, { type: "json" }))) break;
     }
-    const g = { name: gName(b.name, 40) || "Keluarga", goal: Math.max(0, Math.min(5000, Math.floor(+b.goal || 0))), created: now, members: [stats({ id, key: hashKey(key) })] };
+    const g = { name: gName(b.name, 40) || "Keluarga", goal: Math.max(0, Math.min(5000, Math.floor(+b.goal || 0))), created: now, owner: id, members: [stats({ id, key: hashKey(key) })] };
     await store.setJSON(`group/${code}`, g);
     return json({ code, group: publicGroup(g) });
   }
@@ -756,11 +757,22 @@ export async function handleGroup(req, store, now = Date.now()) {
       if (g.members.length >= GROUP_MAX) return json({ error: "full" }, 409);
       g.members.push(stats({ id, key: hashKey(key) }));
     } else stats(g.members[i]);
-    if (b.goal !== undefined) g.goal = Math.max(0, Math.min(5000, Math.floor(+b.goal || 0)));
-    if (b.name !== undefined && b.op === "update" && b.groupName) g.name = gName(b.groupName, 40) || g.name;
+    // Only the leader (the creator, or whoever took over) changes the goal; older apps may still send one.
+    if (b.goal !== undefined && i >= 0 && ownerOf(g) === id) g.goal = Math.max(0, Math.min(5000, Math.floor(+b.goal || 0)));
+  } else if (b.op === "rename" || b.op === "kick") {
+    if (!mine) return json({ error: "not_member" }, 403);
+    if (ownerOf(g) !== id) return json({ error: "not_owner" }, 403);
+    if (b.op === "rename") g.name = gName(b.groupName, 40) || g.name;
+    else {
+      const t = g.members.findIndex((m) => m.id === b.target);
+      if (t < 0 || g.members[t].id === id) return json({ error: "bad_target" }, 400);
+      g.members.splice(t, 1);
+    }
   } else if (b.op === "leave") {
+    const lead = ownerOf(g);
     if (i >= 0) g.members.splice(i, 1);
     if (!g.members.length) { await store.delete(`group/${code}`); return json({ code, group: null }); }
+    if (lead === id) g.owner = g.members[0].id; // leadership passes to the longest-standing member
   } else return json({ error: "op" }, 400);
   await store.setJSON(`group/${code}`, g);
   return json({ code, group: publicGroup(g) });
